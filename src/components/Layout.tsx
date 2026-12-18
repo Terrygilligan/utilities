@@ -181,7 +181,7 @@ function Brand() {
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-200 dark:bg-slate-800 text-sky-700 dark:text-sky-400">
         <Wrench size={18} />
       </span>
-      <span className="text-base font-semibold tracking-tight">Utility Hub</span>
+      <span className="hidden text-base font-semibold tracking-tight sm:inline">Utility Hub</span>
     </NavLink>
   )
 }
@@ -487,7 +487,7 @@ export default function Layout() {
             <p className="mt-3">
               {t('Your Files & Data Never Leave Your Device · Anonymous Usage Stats Only · TOG Utilities')}
             </p>
-            <div className="mt-3 flex items-center justify-center gap-4">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
               <BugReport />
               <FeatureSuggest />
               <LegalNotice />

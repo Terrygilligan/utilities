@@ -666,11 +666,11 @@ export default function ExpenseTracker() {
         </div>
 
         <div className="print-sheet rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 print:border-0 print:p-0">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-y-2">
             <p className="text-sm font-semibold">
               {entries.length} {entries.length === 1 ? t('entry') : t('entries')}
             </p>
-            <span className="flex gap-1 print:hidden">
+            <span className="flex flex-wrap gap-1 print:hidden">
               <button type="button" onClick={() => window.print()} disabled={!entries.length}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800">
                 <Printer size={14} /> {t('Print / PDF')}
