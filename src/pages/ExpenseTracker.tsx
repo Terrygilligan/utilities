@@ -4,6 +4,17 @@ import FilePicker from '../components/FilePicker'
 import ShareButton from '../components/ShareButton'
 import { saveBlob } from '../lib/download'
 import { loadXlsx } from './excel/shared'
+import {
+  clearWorkbookHandle,
+  deleteReceipt,
+  getReceipt,
+  loadWorkbookHandle,
+  receiptUrl,
+  releaseReceiptUrl,
+  saveReceipt,
+  saveWorkbookHandle,
+} from '../lib/receipts'
+import { ensureWritable, pickWorkbook, workbookSupported, writeWorkbook } from '../lib/workbook'
 import { CURRENCIES, fmtDate, fmtDateTime, fmtMoney, getCurrency } from '../utils/locale'
 import { t } from '../utils/i18n'
 import { CategoryDonut, CurrencyToggle, MonthlyBarChart } from './expenses/ExpenseCharts'
@@ -26,6 +37,7 @@ interface Entry {
   notes?: string
   vatRate?: number
   source?: string
+  receiptId?: string
 }
 
 interface RawEntry extends Omit<Entry, 'currency'> {
@@ -45,8 +57,12 @@ const load = (): Entry[] => {
 const vatAmount = (e: Entry) =>
   e.vatRate ? e.amount - e.amount / (1 + e.vatRate / 100) : 0
 
+// Bulgaria is on the euro (2026) — lev slips are archived as EUR at the
+// official fixed rate, not mislabeled.
+const LEV_PER_EUR = 1.95583
+
 const detectCurrency = (text: string): string | null => {
-  if (/лв\.?|лева|\bbgn\b/i.test(text)) return 'EUR'
+  if (/лв\.?|лева|\bbgn\b/i.test(text)) return 'BGN'
   const code = text.match(/\b(EUR|GBP|USD|CHF|RON|TRY|PLN|CZK|RSD|MKD|JPY|CAD|AUD)\b/i)
   if (code) return code[1].toUpperCase()
   if (text.includes('€')) return 'EUR'
@@ -117,6 +133,9 @@ export default function ExpenseTracker() {
   const [ocrText, setOcrText] = useState('')
   const [chartCurrency, setChartCurrency] = useState<string>(getCurrency)
   const [saveState, setSaveState] = useState<'saving' | 'saved'>('saved')
+  const [wbHandle, setWbHandle] = useState<FileSystemFileHandle | null>(null)
+  const [wbName, setWbName] = useState('')
+  const [wbState, setWbState] = useState<'off' | 'linked' | 'needperm' | 'error'>('off')
 
   useEffect(() => {
     setSaveState('saving')
@@ -124,6 +143,49 @@ export default function ExpenseTracker() {
     const timer = setTimeout(() => setSaveState('saved'), 800)
     return () => clearTimeout(timer)
   }, [entries])
+
+  useEffect(() => {
+    if (!workbookSupported()) return
+    void loadWorkbookHandle()
+      .then(async (h) => {
+        if (!h) return
+        setWbHandle(h)
+        setWbName(h.name)
+        setWbState((await ensureWritable(h)) ? 'linked' : 'needperm')
+      })
+      .catch(() => {})
+  }, [])
+
+  const linkWb = async () => {
+    const h = await pickWorkbook()
+    if (!h) return
+    await saveWorkbookHandle(h)
+    setWbHandle(h)
+    setWbName(h.name)
+    setWbState((await ensureWritable(h, true)) ? 'linked' : 'needperm')
+  }
+
+  const unlinkWb = () => {
+    void clearWorkbookHandle()
+    setWbHandle(null)
+    setWbName('')
+    setWbState('off')
+  }
+
+  // Linked workbook rewrites itself on every entry change — the sheet on
+  // disk is always current without a manual export.
+  const wbReady = wbState === 'linked'
+  useEffect(() => {
+    if (!wbHandle || !wbReady) return
+    const timer = setTimeout(() => {
+      void buildSheet()
+        .then((bytes) => writeWorkbook(wbHandle, bytes))
+        .then(() => setWbState('linked'))
+        .catch(() => setWbState('error'))
+    }, 900)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, wbHandle, wbReady])
 
   useEffect(() => {
     return () => {
@@ -213,24 +275,42 @@ export default function ExpenseTracker() {
         parseFloat(m[0].replace(',', '.')),
       )
       amount = String(Math.max(...nums))
-    } else {
-      const marked = [
-        ...text.matchAll(/(\d+[.,]\d{2})\s*(?:лв\.?|лева|bgn|eur|gbp|usd|chf|€|£|\$)/gi),
-      ]
+    }
+    const marked = [
+      ...text.matchAll(/(\d+[.,]\d{2})\s*(лв\.?|лева|bgn|eur|gbp|usd|chf|€|£|\$)/gi),
+    ]
+    if (!totalLine) {
+      const markedNums = marked
         .map((m) => parseFloat(m[1].replace(',', '.')))
         .filter((n) => n > 0 && n < 1_000_000)
-      const all = marked.length
-        ? marked
+      const all = markedNums.length
+        ? markedNums
         : [...text.matchAll(/\d+[.,]\d{2}/g)]
             .map((m) => parseFloat(m[0].replace(',', '.')))
             .filter((n) => n > 0 && n < 1_000_000)
       if (all.length) amount = String(Math.max(...all))
     }
+    let amountFilled = false
     if (amount && !form.amount) {
-      set({ amount })
+      amountFilled = true
       found.push('amount')
     }
-    const cur = detectCurrency(text)
+    let cur = detectCurrency(text)
+    if (cur === 'BGN') {
+      cur = 'EUR'
+      if (amountFilled) {
+        // Dual-denominated slips print both лв and € — prefer the € figure
+        // directly; otherwise convert the lev amount at the fixed rate.
+        const eurNums = marked
+          .filter((m) => /eur|€/i.test(m[2]))
+          .map((m) => parseFloat(m[1].replace(',', '.')))
+          .filter((n) => n > 0 && n < 1_000_000)
+        amount = eurNums.length
+          ? String(Math.max(...eurNums))
+          : (parseFloat(amount) / LEV_PER_EUR).toFixed(2)
+      }
+    }
+    if (amountFilled) set({ amount })
     if (cur && cur !== form.currency) {
       set({ currency: cur })
       found.push(`currency ${cur}`)
@@ -310,18 +390,23 @@ export default function ExpenseTracker() {
       form.category === CUSTOM ? form.customCategory.trim() : form.category
     const rate = form.vatRate ? parseFloat(form.vatRate.replace(',', '.')) : undefined
     if (!form.vendor.trim() || isNaN(amt) || !category) return
+    const id = editingId ?? crypto.randomUUID()
+    const img = fileRef.current
+    const prior = editingId ? entries.find((e) => e.id === editingId) : undefined
     const entry: Entry = {
-      id: editingId ?? crypto.randomUUID(),
+      id,
       vendor: form.vendor.trim(),
       date: form.date,
       amount: amt,
-      currency: form.currency,
+      currency: /^[A-Z]{3}$/.test(form.currency) ? form.currency : getCurrency(),
       category,
       entity: form.entity.trim() || undefined,
       notes: form.notes.trim() || undefined,
       vatRate: rate !== undefined && !isNaN(rate) && rate > 0 ? rate : undefined,
       source: fileName || undefined,
+      receiptId: img ? id : prior?.receiptId,
     }
+    if (img) void saveReceipt(id, img).catch(console.error)
     setEntries((list) =>
       editingId ? list.map((e) => (e.id === editingId ? entry : e)) : [...list, entry],
     )
@@ -410,6 +495,27 @@ export default function ExpenseTracker() {
         }),
         'expenses.xlsx',
       )
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const exportZip = async () => {
+    setExporting(true)
+    try {
+      const [{ default: JSZip }, bytes] = await Promise.all([import('jszip'), buildSheet()])
+      const zip = new JSZip()
+      zip.file('expenses.xlsx', bytes)
+      const folder = zip.folder('receipts')
+      for (const e of entries) {
+        if (!e.receiptId || !folder) continue
+        const blob = await getReceipt(e.receiptId)
+        if (blob) {
+          const safe = e.vendor.replace(/[^\p{L}\p{N}-]+/gu, '_').slice(0, 40) || 'receipt'
+          folder.file(`${e.date}_${safe}_${e.id.slice(0, 8)}.jpg`, blob)
+        }
+      }
+      saveBlob(await zip.generateAsync({ type: 'blob' }), 'expenses.zip')
     } finally {
       setExporting(false)
     }
@@ -523,13 +629,14 @@ export default function ExpenseTracker() {
             <input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} className={input} />
             <div className="flex gap-2">
               <input value={form.amount} onChange={(e) => set({ amount: e.target.value })} inputMode="decimal" placeholder={t('Amount')} className={input} />
-              <select value={form.currency} onChange={(e) => set({ currency: e.target.value })}
-                className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950/60">
-                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                {!(CURRENCIES as readonly string[]).includes(form.currency) && (
-                  <option value={form.currency}>{form.currency}</option>
-                )}
-              </select>
+              <input value={form.currency} list="uh-expense-currencies" placeholder="EUR" title={t('Currency')}
+                onChange={(e) => set({ currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) })}
+                className="w-24 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950/60" />
+              <datalist id="uh-expense-currencies">
+                {[...new Set([...CURRENCIES, ...entries.map((e) => e.currency)])].map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
             </div>
             <select value={form.category} onChange={(e) => set({ category: e.target.value })} className={input}>
               {CATEGORIES.map((c) => <option key={c} value={c}>{t(c)}</option>)}
@@ -586,8 +693,53 @@ export default function ExpenseTracker() {
                     }),
                   }
                 }} />
+              {entries.some((e) => e.receiptId) && (
+                <button type="button" onClick={() => void exportZip()} disabled={exporting}
+                  title={t('Workbook plus all receipt photos')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800">
+                  {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} ZIP
+                </button>
+              )}
             </span>
           </div>
+
+          {workbookSupported() && (
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              {wbState === 'off' ? (
+                <button type="button" onClick={() => void linkWb()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-500/15 px-3 font-medium text-sky-600 transition hover:bg-sky-500/25 dark:text-sky-400">
+                  <FileText size={13} /> {t('Link workbook — auto-save every entry to a sheet on disk')}
+                </button>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2 py-1 font-medium text-emerald-700 dark:text-emerald-400">
+                    <Check size={12} /> {t('Sheet: {name}', { name: wbName })}
+                  </span>
+                  {wbState === 'needperm' && (
+                    <button type="button"
+                      onClick={() =>
+                        wbHandle &&
+                        void ensureWritable(wbHandle, true).then((ok) =>
+                          setWbState(ok ? 'linked' : 'needperm'),
+                        )
+                      }
+                      className="rounded-lg bg-amber-500/15 px-2 py-1 font-medium text-amber-700 transition hover:bg-amber-500/25 dark:text-amber-400">
+                      {t('Re-authorize workbook')}
+                    </button>
+                  )}
+                  {wbState === 'error' && (
+                    <span className="rounded-lg bg-red-500/10 px-2 py-1 font-medium text-red-600 dark:text-red-400">
+                      {t('Workbook write failed')}
+                    </span>
+                  )}
+                  <button type="button" onClick={unlinkWb}
+                    className="rounded-lg px-2 py-1 text-slate-400 transition hover:bg-slate-200 hover:text-slate-600 dark:hover:bg-slate-800">
+                    {t('Unlink')}
+                  </button>
+                </>
+              )}
+            </p>
+          )}
 
           {entries.length > 0 && (
             <div className="mt-3 space-y-2 text-xs">
@@ -636,6 +788,7 @@ export default function ExpenseTracker() {
             )}
             {sorted.map((e) => (
               <div key={e.id} className="flex items-center gap-3 border-b border-slate-200 py-2 text-sm last:border-0 dark:border-slate-800">
+                {e.receiptId && <ReceiptThumb id={e.receiptId} />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
                     {e.vendor}
@@ -653,7 +806,13 @@ export default function ExpenseTracker() {
                   <Pencil size={14} />
                 </button>
                 <button type="button" aria-label={t('Delete entry')}
-                  onClick={() => setEntries((x) => x.filter((y) => y.id !== e.id))}
+                  onClick={() => {
+                    setEntries((x) => x.filter((y) => y.id !== e.id))
+                    if (e.receiptId) {
+                      releaseReceiptUrl(e.receiptId)
+                      void deleteReceipt(e.receiptId).catch(() => {})
+                    }
+                  }}
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-300">
                   <Trash2 size={14} />
                 </button>
@@ -729,3 +888,24 @@ function totalsByCategory(entries: Entry[]) {
 }
 
 const sumMap = (m: Map<string, number>) => [...m.values()].reduce((s, v) => s + v, 0)
+
+function ReceiptThumb({ id }: { id: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void receiptUrl(id).then((u) => live && setUrl(u))
+    return () => {
+      live = false
+    }
+  }, [id])
+  if (!url) return null
+  return (
+    <a href={url} target="_blank" rel="noopener" title={t('View receipt')}>
+      <img
+        src={url}
+        alt={t('Receipt')}
+        className="h-8 w-8 shrink-0 rounded border border-slate-200 object-cover dark:border-slate-700"
+      />
+    </a>
+  )
+}

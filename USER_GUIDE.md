@@ -19,7 +19,7 @@ What the scan fills:
 - **Amount** — the number on the total line (total/итог/общо/сума/дължим/платено), else the largest amount printed next to a currency marker, else the largest amount on the slip.
 - **Currency** — auto-detected from the receipt text: `€` or `EUR` → EUR, `£` → GBP, `$` → USD, ISO codes (USD, CHF, RON, …) → that code, and `лв.`/`лева`/`BGN` → **EUR** (Bulgaria adopted the euro — see note below).
 
-> **Old lev receipts:** since 2026 Bulgaria is on the euro, so `лв`/`BGN` on a receipt is recorded as **EUR** — the printed number is kept as-is, with no conversion. Only scan euro-priced receipts, or correct the currency/amount manually if you archive an old lev slip.
+> **Old lev receipts:** since 2026 Bulgaria is on the euro, `лв`/`BGN` on a receipt is recorded as **EUR** — the amount is converted at the official fixed rate (1 EUR = 1.95583 BGN). Dual-denominated slips that also print a `€` total use that figure directly.
 
 Tips for better scans:
 
@@ -29,8 +29,10 @@ Tips for better scans:
 ### Entries
 
 - Vendor, date, amount + currency, category (built-ins or **Custom…**, Cyrillic-safe), optional entity, notes and VAT % (VAT shown as the included portion).
-- Edit (pencil) or delete (bin) any row; edits go back into the form.
-- Entries persist in the browser (`utility-hub.expenses.v1`) and ride in **Export backup** in the sidebar.
+- The **currency field accepts any ISO code** — type it (3 letters) or pick from the suggestions; totals stay grouped per currency.
+- The receipt photo is **kept with the entry** (downscaled JPEG in IndexedDB) — a thumbnail sits beside each row; click it to view full size. Losing the paper slip no longer loses the proof.
+- Edit (pencil) or delete (bin) any row; edits go back into the form. Deleting an entry deletes its stored photo too.
+- Entries persist in the browser (`utility-hub.expenses.v1`) and ride in **Export backup** in the sidebar. Receipt photos live in IndexedDB, so they don't ride the localStorage backup — use the ZIP export for a full archive.
 
 ### Summary & charts
 
@@ -44,4 +46,6 @@ The summary card shows per-currency totals and a monthly average, plus:
 
 - **CSV** downloads `expenses.csv` — UTF-8 with BOM, `Date, Vendor, Amount, Currency, Category, Entity, VAT, Notes` headers; opens cleanly in Excel/LibreOffice (Cyrillic-safe).
 - **Excel** downloads `expenses.xlsx`: an `Expenses` sheet (one row per entry, incl. VAT breakdown) and a `Summary` sheet (totals, per-month and per-category tables with one column per currency used).
+- **ZIP** (shown once any entry has a photo) downloads `expenses.zip` — the workbook plus a `receipts/` folder with every stored photo, named `date_vendor_id.jpg`.
+- **Link workbook** (Chrome/Edge) picks an `.xlsx` file on disk once; afterwards every saved entry rewrites that file automatically — the sheet is always current, like the old standalone tool. If the browser asks, click **Re-authorize workbook**; **Unlink** detaches it. Firefox/Safari don't support this — use the Excel/ZIP export there.
 - **Share** sends the same workbook via the system share sheet (or downloads it where sharing isn't available).
