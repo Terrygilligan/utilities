@@ -60,19 +60,17 @@ export default function MediaTools() {
     const chunks: Blob[] = []
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data)
 
-    await new Promise<void>((resolve, reject) => {
-      el.onerror = () => reject(new Error('media error'))
-      el.currentTime = start
-      el.onseeked = () => resolve()
-    })
-    recorder.start(500)
-    await el.play()
-
+    // One promise covers seek → play → playthrough. A 500ms interval (not rAF —
+    // backgrounded tabs throttle rAF to zero) both detects completion and trips
+    // on a stall: 15s without currentTime advancing rejects into the error path.
     await new Promise<void>((resolve, reject) => {
       let last = el.currentTime
       let stalledFor = 0
       const watchdog = window.setInterval(() => {
-        if (el.currentTime !== last) {
+        if (el.currentTime >= end || el.ended) {
+          window.clearInterval(watchdog)
+          resolve()
+        } else if (el.currentTime !== last) {
           last = el.currentTime
           stalledFor = 0
         } else if ((stalledFor += 0.5) >= 15) {
@@ -80,13 +78,18 @@ export default function MediaTools() {
           reject(new Error('playback stalled'))
         }
       }, 500)
-      const check = () => {
-        if (el.currentTime >= end || el.ended) {
-          window.clearInterval(watchdog)
-          resolve()
-        } else requestAnimationFrame(check)
+      el.onerror = () => {
+        window.clearInterval(watchdog)
+        reject(new Error('media error'))
       }
-      check()
+      el.currentTime = start
+      el.onseeked = () => {
+        recorder.start(500)
+        void el.play().catch(() => {
+          window.clearInterval(watchdog)
+          reject(new Error('playback blocked'))
+        })
+      }
     })
     el.pause()
     recorder.stop()

@@ -28,7 +28,7 @@ untranslated ApiScanner strings, and dead i18n keys.
 | P2 | **Reflow at 360px** — `/pdf` tab bar (scrollWidth 457) and `/convert` From/To rows (396). | **Fixed** — `min-w-0` on tab buttons; `grid-cols-1` + capped selects on converter. Verified scrollWidth=360. |
 | P2 | **ImageOptimizer: Download dead on first load** — `outUrl` only set inside effect keyed on `process` (stable identity), so the output URL never materialized until the user touched a slider. Verified functionally (button disabled). | **Fixed** — effect re-runs when image loads (`dims` dep). Verified: Download enabled + `qr.webp` artifact. |
 | P3 | **MediaTools object-URL leak** — "Choose a different file" cleared `urlRef` without revoking. | **Fixed** — revokes before clearing. |
-| P3 | **MediaTools stall** — real-time playthrough had no timeout/cancel; if playback can't start it hangs on "Processing…" forever (observed in headless). | **Fixed** — 15s stall watchdog rejects into the error path. |
+| P3 | **MediaTools stall** — real-time playthrough had no timeout/cancel; if playback can't start it hangs on "Processing…" forever (observed in headless). | **Fixed** — single promise covers seek→play→progress; a 500ms interval (not rAF) detects both completion and 15s stalls. **Verified live:** watchdog trips ~16s, error UI shows, busy clears. |
 | P3 | **PasswordGenerator wordlist: 8 duplicates** (frost×2, fable, jungle, otter, shadow, velvet, winter, yellow) — real entropy below displayed calc. | **Fixed** — deduped to 224 unique words (verified programmatically). |
 | P3 | **JsonCsv formula injection** — cells starting `= + - @` exported raw; opened in Excel they execute. | **Fixed** — prefixed with `'` (negative numbers preserved). |
 | P3 | **InvoiceMaker** — qty/price accepted negatives → negative totals. | **Fixed** — clamped ≥0. |
@@ -38,7 +38,7 @@ untranslated ApiScanner strings, and dead i18n keys.
 | P3 | **~36 `t()` keys with no dict entry** — ApiScanner (~20 strings), BackupPanel, tool titles, new ErrorBoundary (3). English fallback works; only visible in non-EN locales. | Documented — recommend a shared-i18n `etranslate` pass; not a defect. |
 | P3 | **185 dead dict keys** (no call site) — harmless weight. | Documented — candidate for a cleanup pass. |
 | P3 | **TOTP secrets** stored plaintext in localStorage and included in QR/JSON sync exports. Page already warns ("browser storage isn't a vault"). | By design — risk accepted, warning present. |
-| P3 | **MediaTools e2e unverifiable headless** — real-time re-encode couldn't complete under headless Chrome (autoplay/capture quirk); start/duration/trim UI all verified, watchdog now covers stalls. | Env limitation — verify manually once. |
+| P3 | **MediaTools encode unverifiable headless** — real-time re-encode couldn't complete under headless Chrome (autoplay/capture quirk); start/duration/trim UI verified, stall watchdog verified live (~16s → error path). Only a successful end-to-end encode remains env-limited. | Env limitation — verify manually once. |
 | P3 | **HEIC decode untested** — no real HEIC fixture available; error path verified graceful ("Failed — the file may be corrupt"). | Env limitation. |
 | P4 | `console.error` in ExpenseTracker×2, PhotoToText×1 — legitimate caught-error logging. | Fine as-is. |
 | P4 | Untracked `mobile-check.js` at repo root — owner's portable mobile-lab tool, not shipped. | Leave untracked. |
@@ -64,7 +64,7 @@ verified end-to-end.
 | Regex & JSON | `\d+` on "abc 123 def 456" → 2 matches | ✅ |
 | Unit Converter | 1 m → 3.2808399 ft | ✅ exact |
 | Color Tools | `#3b82f6` → rgb + WCAG contrast UI | ✅ |
-| Media Tools | `tone.wav` loads, trim UI; stall guard added | ⚠ encode env-limited |
+| Media Tools | `tone.wav` loads, trim UI; stall watchdog trips ~16s → error path | ✅ stall verified; encode env-limited |
 | Checksums | `sample.txt` SHA-256 = `c5134b33…` | ✅ digest verified |
 | SVG Optimizer | `evil.svg`/`sample.svg` → sanitize | ✅ XSS payloads stripped |
 | Diff Checker | old/new texts → changed lines | ✅ |
@@ -106,8 +106,9 @@ verified with a lib-generated QR.
 
 ## Verification limits
 
-- MediaTools real-time re-encode: UI verified; actual encode couldn't complete
-  under headless Chrome (media capture quirk) — watchdog fix covers stalls.
+- MediaTools real-time re-encode: UI verified; the stall watchdog is verified
+  live (trips ~16s → error path, busy clears). A successful encode still
+  couldn't complete under headless Chrome (media capture quirk).
 - HEIC decode: error path only (no real fixture).
 - ApiScanner live probe: static scan verified; live probe exercised only for its
   consent gating (no target API authorized).
