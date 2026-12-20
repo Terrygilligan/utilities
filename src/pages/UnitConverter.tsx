@@ -58,7 +58,7 @@ export default function UnitConverter() {
     return (v * f) / t
   }, [input, cat, from, to])
 
-  const sel = 'rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-900'
+  const sel = 'min-w-0 max-w-[9rem] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm sm:max-w-none dark:border-slate-700 dark:bg-slate-900'
 
   return (
     <div>
@@ -80,7 +80,7 @@ export default function UnitConverter() {
       </div>
 
       <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
           <label className="text-sm">
             <span className="text-xs text-slate-500">{t('From')}</span>
             <div className="mt-1 flex gap-2">

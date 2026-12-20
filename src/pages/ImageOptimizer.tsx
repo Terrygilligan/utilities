@@ -65,7 +65,7 @@ export default function ImageOptimizer() {
     }, 150)
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [process])
+  }, [process, dims])
 
   useEffect(
     () => () => {

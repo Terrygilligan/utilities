@@ -27,7 +27,10 @@ export const preprocess = (file: File): Promise<HTMLCanvasElement> =>
       ctx.putImageData(d, 0, 0)
       resolve(c)
     }
-    img.onerror = () => reject(new Error('image decode failed'))
+    img.onerror = () => {
+      URL.revokeObjectURL(img.src)
+      reject(new Error('image decode failed'))
+    }
     img.src = URL.createObjectURL(file)
   })
 

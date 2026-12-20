@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import DOMPurify from 'dompurify'
 import { Check, Copy, FileCode2, Download } from 'lucide-react'
 import FilePicker from '../components/FilePicker'
 import { saveBlob, baseName } from '../lib/download'
@@ -15,7 +16,11 @@ function optimize(src: string): string {
     .replace(STRIP_TAGS, '')
   const doc = new DOMParser().parseFromString(out, 'image/svg+xml')
   const svg = doc.querySelector('svg')
-  if (!svg || doc.querySelector('parsererror')) return out.replace(/>\s+</g, '><').trim()
+  if (!svg || doc.querySelector('parsererror')) {
+    return DOMPurify.sanitize(out.replace(/>\s+</g, '><').trim(), {
+      USE_PROFILES: { svg: true, svgFilters: true },
+    })
+  }
   const walk = (el: Element) => {
     for (const attr of [...el.attributes]) {
       if (EDITOR_ATTRS.test(attr.name) || attr.value.trim() === '') el.removeAttribute(attr.name)
@@ -23,11 +28,14 @@ function optimize(src: string): string {
     for (const child of [...el.children]) walk(child)
   }
   walk(svg)
-  return new XMLSerializer()
+  const serialized = new XMLSerializer()
     .serializeToString(svg)
     .replace(/\s{2,}/g, ' ')
     .replace(/>\s+</g, '><')
     .trim()
+  // Output is previewed via dangerouslySetInnerHTML and downloaded as a file —
+  // it must not carry <script>, event handlers, foreignObject, or unsafe hrefs.
+  return DOMPurify.sanitize(serialized, { USE_PROFILES: { svg: true, svgFilters: true } })
 }
 
 export default function SvgOptimizer() {

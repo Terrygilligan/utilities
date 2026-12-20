@@ -46,6 +46,7 @@ export function setLang(pref: LangPref) {
     // storage unavailable — new pref won't persist, still switch for this session
   }
   LANG = resolveLang()
+  document.documentElement.lang = LANG
   window.dispatchEvent(new Event(LANG_EVENT))
 }
 
@@ -1291,6 +1292,7 @@ const dicts: Record<Exclude<Lang, 'en'>, Dict> = {
       'Este conjunto de utilidades está creado y mantenido en su totalidad por un desarrollador independiente de 76 años que vive en una granja. Solo construyo herramientas que personalmente me resultan útiles o disfruto creando, así que no puedo prometer construir cada sugerencia.',
     'However, if you have a brilliant idea for a lightweight, offline-first tool, share it anyway! If it tickles my curiosity, it just might show up in a future update.':
       'Sin embargo, si tienes una idea brillante para una herramienta ligera que funcione sin conexión, ¡compártela de todos modos! Si despierta mi curiosidad, podría aparecer en una futura actualización.',
+    'Describe your idea…': 'Describe tu idea…',
     'Copy idea details': 'Copiar la idea',
     'Your idea is copied — paste it into a GitHub issue or anywhere handy.':
       'Tu idea está copiada — pégala en un issue de GitHub o donde prefieras.',
@@ -4575,6 +4577,7 @@ const dicts: Record<Exclude<Lang, 'en'>, Dict> = {
       'Deze utilities-suite is volledig gebouwd en wordt onderhouden door een 76-jarige onafhankelijke ontwikkelaar die op een hoeve woont. Ik bouw alleen tools die ik zelf nuttig vind of leuk vind om te maken, dus ik kan niet beloven elke suggestie te bouwen.',
     'However, if you have a brilliant idea for a lightweight, offline-first tool, share it anyway! If it tickles my curiosity, it just might show up in a future update.':
       'Maar als je een briljant idee hebt voor een lichtgewicht, offline-first tool, deel het toch! Als het mijn nieuwsgierigheid prikkelt, verschijnt het misschien in een toekomstige update.',
+    'Describe your idea…': 'Beschrijf je idee…',
     'Copy idea details': 'Kopieer het idee',
     'Your idea is copied — paste it into a GitHub issue or anywhere handy.':
       'Je idee is gekopieerd — plak het in een GitHub-issue of waar je maar wilt.',

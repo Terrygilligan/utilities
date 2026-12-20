@@ -61,7 +61,9 @@ const csvEscape = (value: unknown): string => {
       : typeof value === 'object'
         ? JSON.stringify(value)
         : String(value)
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  // Neutralize spreadsheet formula injection (=, +, -, @) for values opened in Excel.
+  const safe = /^[=+@]/.test(s) || /^-\D/.test(s) ? `'${s}` : s
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
 const jsonToCsv = (rows: Row[]): string => {

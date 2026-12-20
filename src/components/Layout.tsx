@@ -9,6 +9,7 @@ import FeatureSuggest from './FeatureSuggest'
 import LegalNotice from './LegalNotice'
 import SettingsMenu from './SettingsMenu'
 import ToolRating from './ToolRating'
+import ErrorBoundary from './ErrorBoundary'
 import CurrencySelect from './CurrencySelect'
 import LangSelect from './LangSelect'
 import { TOOLS } from '../lib/tools'
@@ -470,7 +471,9 @@ export default function Layout() {
                 toolName={ratedTool.title}
               />
             )}
-            <Outlet />
+            <ErrorBoundary resetKey={pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
           <footer className="border-t border-slate-200 px-4 pb-8 pt-6 text-center text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400 sm:px-8 print:hidden">
             <a

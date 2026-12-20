@@ -392,6 +392,8 @@ export default function DatabaseSandbox() {
                                 <td key={ci} className="px-3 py-1.5 text-slate-700 dark:text-slate-300">
                                   {val === null ? (
                                     <span className="italic text-slate-400">NULL</span>
+                                  ) : val instanceof Uint8Array ? (
+                                    <span className="italic text-slate-400">BLOB ({val.length} B)</span>
                                   ) : (
                                     String(val)
                                   )}

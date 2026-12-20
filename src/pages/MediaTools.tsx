@@ -68,10 +68,23 @@ export default function MediaTools() {
     recorder.start(500)
     await el.play()
 
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
+      let last = el.currentTime
+      let stalledFor = 0
+      const watchdog = window.setInterval(() => {
+        if (el.currentTime !== last) {
+          last = el.currentTime
+          stalledFor = 0
+        } else if ((stalledFor += 0.5) >= 15) {
+          window.clearInterval(watchdog)
+          reject(new Error('playback stalled'))
+        }
+      }, 500)
       const check = () => {
-        if (el.currentTime >= end || el.ended) resolve()
-        else requestAnimationFrame(check)
+        if (el.currentTime >= end || el.ended) {
+          window.clearInterval(watchdog)
+          resolve()
+        } else requestAnimationFrame(check)
       }
       check()
     })
@@ -163,7 +176,7 @@ export default function MediaTools() {
                 const b = await processFile()
                 return b ? { kind: 'file', file: new File([b], outName, { type: 'video/webm' }) } : null
               }} />
-            <button type="button" onClick={() => { setFile(null); setUrl(''); urlRef.current = '' }}
+            <button type="button" onClick={() => { setFile(null); setUrl(''); if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = '' } }}
               className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
               {t('Choose a different file')}
             </button>

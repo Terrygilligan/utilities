@@ -110,12 +110,12 @@ export default function InvoiceMaker() {
                 />
                 <input
                   type="number" min={0} step="any" value={it.qty}
-                  onChange={(e) => setItem(i, { qty: +e.target.value || 0 })}
+                  onChange={(e) => setItem(i, { qty: Math.max(0, +e.target.value || 0) })}
                   className={`${inputCls} w-20`} aria-label={t('Qty')}
                 />
                 <input
                   type="number" min={0} step="any" value={it.price}
-                  onChange={(e) => setItem(i, { price: +e.target.value || 0 })}
+                  onChange={(e) => setItem(i, { price: Math.max(0, +e.target.value || 0) })}
                   className={`${inputCls} w-28`} aria-label={t('Unit price')}
                 />
                 <span className="w-28 text-right text-sm tabular-nums text-slate-600 dark:text-slate-400">
